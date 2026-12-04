@@ -34,18 +34,19 @@ function AppRoutes() {
         }
       >
         <Route path="/" element={<Index />} />
+      </Route>
         <Route
           path="/awaiting-approval"
           element={
-            <div className="p-4 text-center">
+            <ProtectedRoute allowPending><div className="p-4 text-center">
               <h1 className="text-2xl font-bold">Awaiting Approval</h1>
               <p className="mt-2 text-navy-400">
                 Your account is pending admin approval.
               </p>
-            </div>
+            </div></ProtectedRoute>
           }
         />
-      </Route>
+
 
       <Route path="*" element={<NotFound />} />
     </Routes>

@@ -4,10 +4,11 @@ import { useAuth } from '@/context/AuthContext';
 interface ProtectedRouteProps {
   children: React.ReactNode;
   requireAdmin?: boolean;
+  allowPending?: boolean;
 }
 
-export function ProtectedRoute({ children, requireAdmin = false }: ProtectedRouteProps) {
-  const { profile, loading } = useAuth();
+export function ProtectedRoute({ children, requireAdmin = false, allowPending = false }: ProtectedRouteProps) {
+  const { user, profile, loading } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -18,11 +19,13 @@ export function ProtectedRoute({ children, requireAdmin = false }: ProtectedRout
     );
   }
 
-  if (!profile) {
+  if (!user) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  if (profile.approval_status === 'pending') {
+  if (!profile) return <p role="alert">Account profile unavailable. Ask your administrator to check your account.</p>;
+
+  if (profile.approval_status === 'pending' && !allowPending) {
     return <Navigate to="/awaiting-approval" replace />;
   }
 
