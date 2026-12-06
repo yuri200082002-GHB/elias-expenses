@@ -94,3 +94,28 @@ export function useDeleteRecipient() {
     },
   });
 }
+
+export function useRecipientOutgoingTotals() {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: ['recipientOutgoingTotals'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('transactions')
+        .select('recipient_id, amount_cents')
+        .eq('type', 'outgoing');
+      if (error) throw error;
+
+      const totals: Record<string, { totalOutgoing: number; transactionCount: number }> = {};
+      data.forEach((t) => {
+        const recipientId = t.recipient_id;
+        if (!totals[recipientId]) {
+          totals[recipientId] = { totalOutgoing: 0, transactionCount: 0 };
+        }
+        totals[recipientId].totalOutgoing += t.amount_cents;
+        totals[recipientId].transactionCount += 1;
+      });
+      return totals;
+    },
+  });
+}

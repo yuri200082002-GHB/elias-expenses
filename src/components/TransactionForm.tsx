@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -10,18 +10,32 @@ import { Label } from '@/components/ui/label';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { format } from 'date-fns';
-import { X, Plus } from 'lucide-react';
+import { X, Plus, Calendar as CalendarIcon, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { TransactionType, Recipient } from '@/types';
+import { TransactionType, Recipient, Transaction } from '@/types';
 import { useCreateRecipient } from '@/hooks/useRecipients';
+import { useCreateTransaction, useUpdateTransaction } from '@/hooks/useTransactions';
+import { useAuth } from '@/context/AuthContext';
+import { showSuccess, showError } from '@/utils/toast';
 
 const transactionSchema = z.object({
   type: z.enum(['incoming', 'outgoing']),
-  amount: z.string().min(1, 'Amount is required').refine((val) => parseFloat(val) > 0, 'Amount must be positive'),
+  amount: z.string().min(1, 'Amount is required').refine(
+    (val) => !isNaN(parseFloat(val)) && parseFloat(val) > 0,
+    'Amount must be a positive number'
+  ),
   date: z.string().min(1, 'Date is required'),
   senderName: z.string().optional(),
   recipientId: z.string().optional(),
   notes: z.string().optional(),
+}).refine((data) => {
+  if (data.type === 'outgoing') {
+    return !!data.recipientId && data.recipientId.trim().length > 0;
+  }
+  return true;
+}, {
+  message: 'Recipient is required for outgoing transactions',
+  path: ['recipientId'],
 });
 
 type TransactionFormData = z.infer<typeof transactionSchema>;
@@ -29,57 +43,127 @@ type TransactionFormData = z.infer<typeof transactionSchema>;
 interface TransactionFormProps {
   onSuccess: () => void;
   onCancel: () => void;
-  initialData?: Partial<TransactionFormData> & { id?: string };
+  initialData?: Transaction | null;
   recipients: Recipient[];
   isLoading?: boolean;
 }
 
 export function TransactionForm({ onSuccess, onCancel, initialData, recipients, isLoading }: TransactionFormProps) {
+  const { user } = useAuth();
   const [showNewRecipient, setShowNewRecipient] = useState(false);
   const [newRecipientName, setNewRecipientName] = useState('');
   const createRecipient = useCreateRecipient();
+  const createTransaction = useCreateTransaction();
+  const updateTransaction = useUpdateTransaction();
 
   const form = useForm<TransactionFormData>({
     resolver: zodResolver(transactionSchema),
     defaultValues: {
-      type: 'outgoing',
-      amount: '',
-      date: format(new Date(), 'yyyy-MM-dd'),
-      senderName: '',
-      recipientId: '',
-      notes: '',
-      ...initialData,
+      type: initialData?.type || 'outgoing',
+      amount: initialData?.amount_cents ? (initialData.amount_cents / 100).toFixed(2) : '',
+      date: initialData?.date || format(new Date(), 'yyyy-MM-dd'),
+      senderName: initialData?.sender_name || '',
+      recipientId: initialData?.recipient_id || '',
+      notes: initialData?.notes || '',
     },
   });
 
-  const handleNewRecipientSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    if (initialData) {
+      form.reset({
+        type: initialData.type,
+        amount: (initialData.amount_cents / 100).toFixed(2),
+        date: initialData.date,
+        senderName: initialData.sender_name || '',
+        recipientId: initialData.recipient_id || '',
+        notes: initialData.notes || '',
+      });
+    } else {
+      form.reset({
+        type: 'outgoing',
+        amount: '',
+        date: format(new Date(), 'yyyy-MM-dd'),
+        senderName: '',
+        recipientId: '',
+        notes: '',
+      });
+    }
+  }, [initialData, form]);
+
+  const handleNewRecipientSubmit = async () => {
     if (!newRecipientName.trim()) return;
     try {
-      await createRecipient.mutateAsync(newRecipientName.trim());
+      const created = await createRecipient.mutateAsync(newRecipientName.trim());
       setNewRecipientName('');
       setShowNewRecipient(false);
-    } catch (error) {
-      console.error('Failed to create recipient:', error);
+      form.setValue('recipientId', created.id, { shouldValidate: true });
+      showSuccess(`Recipient "${created.name}" created`);
+    } catch (error: any) {
+      showError(error?.message || 'Failed to create recipient');
     }
   };
 
   const onSubmit = async (data: TransactionFormData) => {
-    onSuccess();
+    if (!user) {
+      showError('You must be signed in to perform this action');
+      return;
+    }
+
+    const amount_cents = Math.round(parseFloat(data.amount) * 100);
+
+    try {
+      if (initialData?.id) {
+        await updateTransaction.mutateAsync({
+          id: initialData.id,
+          type: data.type,
+          amount_cents,
+          date: data.date,
+          sender_name: data.type === 'incoming' ? (data.senderName?.trim() || null) : null,
+          recipient_id: data.type === 'outgoing' ? (data.recipientId || null) : null,
+          notes: data.notes?.trim() || null,
+        });
+        showSuccess('Transaction updated successfully');
+      } else {
+        await createTransaction.mutateAsync({
+          type: data.type,
+          amount_cents,
+          date: data.date,
+          sender_name: data.type === 'incoming' ? (data.senderName?.trim() || null) : null,
+          recipient_id: data.type === 'outgoing' ? (data.recipientId || null) : null,
+          notes: data.notes?.trim() || null,
+          created_by: user.id,
+        });
+        showSuccess('Transaction added successfully');
+      }
+      onSuccess();
+    } catch (err: any) {
+      showError(err?.message || 'Failed to save transaction');
+    }
   };
+
+  const currentType = form.watch('type');
+  const isSaving = isLoading || createTransaction.isPending || updateTransaction.isPending;
 
   return (
     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+      {/* Type toggle */}
       <div className="flex gap-2">
         {(['incoming', 'outgoing'] as TransactionType[]).map((type) => (
           <button
             key={type}
             type="button"
-            onClick={() => form.setValue('type', type, { shouldValidate: true })}
+            onClick={() => {
+              form.setValue('type', type, { shouldValidate: true });
+              if (type === 'incoming') {
+                form.setValue('recipientId', '');
+              }
+            }}
             className={cn(
               'flex-1 py-2.5 rounded-lg font-medium text-sm transition-colors',
-              form.watch('type') === type
-                ? 'bg-blue-500 text-white'
+              currentType === type
+                ? type === 'incoming'
+                  ? 'bg-green-600 text-white'
+                  : 'bg-red-600 text-white'
                 : 'bg-navy-800 text-navy-300 hover:bg-navy-700'
             )}
           >
@@ -91,7 +175,7 @@ export function TransactionForm({ onSuccess, onCancel, initialData, recipients, 
       <div className="grid grid-cols-2 gap-3">
         <div>
           <Label htmlFor="amount" className="block text-sm font-medium mb-1">
-            Amount
+            Amount ($)
           </Label>
           <Input
             id="amount"
@@ -113,10 +197,11 @@ export function TransactionForm({ onSuccess, onCancel, initialData, recipients, 
           <Popover>
             <PopoverTrigger asChild>
               <Button
+                type="button"
                 variant="outline"
-                className={cn('w-full justify-start bg-navy-800 border-navy-700', form.formState.errors.date && 'border-red-500')}
-                {...form.register('date')}
+                className={cn('w-full justify-start text-left bg-navy-800 border-navy-700', form.formState.errors.date && 'border-red-500')}
               >
+                <CalendarIcon className="mr-2 h-4 w-4 text-navy-400" />
                 {form.watch('date') ? format(new Date(form.watch('date')), 'MMM d, yyyy') : 'Select date'}
               </Button>
             </PopoverTrigger>
@@ -124,7 +209,11 @@ export function TransactionForm({ onSuccess, onCancel, initialData, recipients, 
               <Calendar
                 mode="single"
                 selected={form.watch('date') ? new Date(form.watch('date')) : undefined}
-                onSelect={(date) => form.setValue('date', format(date, 'yyyy-MM-dd'), { shouldValidate: true })}
+                onSelect={(date) => {
+                  if (date) {
+                    form.setValue('date', format(date, 'yyyy-MM-dd'), { shouldValidate: true });
+                  }
+                }}
                 initialFocus
               />
             </PopoverContent>
@@ -135,7 +224,7 @@ export function TransactionForm({ onSuccess, onCancel, initialData, recipients, 
         </div>
       </div>
 
-      {form.watch('type') === 'incoming' && (
+      {currentType === 'incoming' && (
         <div>
           <Label htmlFor="senderName" className="block text-sm font-medium mb-1">
             Sender Name (optional)
@@ -149,20 +238,21 @@ export function TransactionForm({ onSuccess, onCancel, initialData, recipients, 
         </div>
       )}
 
-      {form.watch('type') === 'outgoing' && (
+      {currentType === 'outgoing' && (
         <div>
           <Label className="block text-sm font-medium mb-1">
             Recipient <span className="text-blue-400">*</span>
           </Label>
           <div className="flex gap-2">
             <Select
+              value={form.watch('recipientId') || undefined}
               onValueChange={(value) => {
-                form.setValue('recipientId', value);
+                form.setValue('recipientId', value, { shouldValidate: true });
                 setShowNewRecipient(false);
               }}
             >
               <SelectTrigger className="bg-navy-800 border-navy-700">
-                <SelectValue placeholder="Select or create recipient" />
+                <SelectValue placeholder="Select a recipient" />
               </SelectTrigger>
               <SelectContent className="bg-navy-900 border-navy-700">
                 {recipients.map((r) => (
@@ -170,18 +260,17 @@ export function TransactionForm({ onSuccess, onCancel, initialData, recipients, 
                     {r.name}
                   </SelectItem>
                 ))}
-                <SelectItem value="__new__">+ Create new recipient</SelectItem>
               </SelectContent>
             </Select>
             <Button
               type="button"
               variant="outline"
               size="icon"
+              title="Add new recipient"
               onClick={() => {
-                setShowNewRecipient(true);
-                form.setValue('recipientId', '');
+                setShowNewRecipient(!showNewRecipient);
               }}
-              className="bg-navy-800 border-navy-700"
+              className="bg-navy-800 border-navy-700 hover:bg-navy-700"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
             </Button>
@@ -189,9 +278,9 @@ export function TransactionForm({ onSuccess, onCancel, initialData, recipients, 
           {form.formState.errors.recipientId && (
             <p className="text-red-400 text-xs mt-1">{form.formState.errors.recipientId.message}</p>
           )}
-          
+
           {showNewRecipient && (
-            <form onSubmit={handleNewRecipientSubmit} className="mt-2 flex gap-2">
+            <div className="mt-2 flex gap-2 p-2 bg-navy-800/60 rounded-lg border border-navy-700">
               <Input
                 placeholder="New recipient name"
                 value={newRecipientName}
@@ -199,13 +288,24 @@ export function TransactionForm({ onSuccess, onCancel, initialData, recipients, 
                 className="flex-1 bg-navy-800 border-navy-700"
                 autoFocus
               />
-              <Button type="submit" disabled={createRecipient.isPending} className="bg-blue-500 hover:bg-blue-600">
-                {createRecipient.isPending ? 'Creating...' : 'Add'}
+              <Button
+                type="button"
+                onClick={handleNewRecipientSubmit}
+                disabled={createRecipient.isPending || !newRecipientName.trim()}
+                className="bg-blue-500 hover:bg-blue-600"
+              >
+                {createRecipient.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Add'}
               </Button>
-              <Button type="button" variant="ghost" size="sm" onClick={() => setShowNewRecipient(false)}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => setShowNewRecipient(false)}
+                className="text-navy-400"
+              >
                 <X className="h-4 w-4" aria-hidden="true" />
               </Button>
-            </form>
+            </div>
           )}
         </div>
       )}
@@ -224,11 +324,30 @@ export function TransactionForm({ onSuccess, onCancel, initialData, recipients, 
       </div>
 
       <div className="flex gap-2 pt-2">
-        <Button type="button" variant="outline" onClick={onCancel} className="flex-1 bg-navy-800 border-navy-700">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onCancel}
+          disabled={isSaving}
+          className="flex-1 bg-navy-800 border-navy-700"
+        >
           Cancel
         </Button>
-        <Button type="submit" disabled={isLoading} className="flex-1 bg-blue-500 hover:bg-blue-600">
-          {isLoading ? 'Saving...' : initialData?.id ? 'Update' : 'Add Transaction'}
+        <Button
+          type="submit"
+          disabled={isSaving}
+          className="flex-1 bg-blue-500 hover:bg-blue-600 text-white"
+        >
+          {isSaving ? (
+            <>
+              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              Saving...
+            </>
+          ) : initialData?.id ? (
+            'Update Transaction'
+          ) : (
+            'Add Transaction'
+          )}
         </Button>
       </div>
     </form>

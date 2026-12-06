@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 
 const NAV_ITEMS = [
   { path: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -120,8 +120,14 @@ export function Layout() {
                     <Menu className="h-6 w-6" aria-hidden="true" />
                   </Button>
                 </SheetTrigger>
-                <SheetContent side="right" className="w-64 bg-navy-900">
-                  <nav className="space-y-1">
+                <SheetContent side="right" className="w-64 bg-navy-900 border-navy-700">
+                  <SheetHeader className="text-left pb-2">
+                    <SheetTitle className="text-lg font-bold text-blue-400">Navigation</SheetTitle>
+                    <SheetDescription className="text-xs text-navy-400">
+                      Access ledger, transactions, and settings
+                    </SheetDescription>
+                  </SheetHeader>
+                  <nav className="space-y-1 mt-4">
                     {NAV_ITEMS.map((item) => {
                       const Icon = item.icon;
                       const isActive = location.pathname === item.path;
