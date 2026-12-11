@@ -52,6 +52,7 @@ export function TransactionForm({ onSuccess, onCancel, initialData, recipients, 
   const { user } = useAuth();
   const [showNewRecipient, setShowNewRecipient] = useState(false);
   const [newRecipientName, setNewRecipientName] = useState('');
+  const [newRecipientError, setNewRecipientError] = useState<string | null>(null);
   const createRecipient = useCreateRecipient();
   const createTransaction = useCreateTransaction();
   const updateTransaction = useUpdateTransaction();
@@ -91,17 +92,20 @@ export function TransactionForm({ onSuccess, onCancel, initialData, recipients, 
   }, [initialData, form]);
 
   const handleNewRecipientSubmit = async () => {
-    if (!newRecipientName.trim()) return;
-    try {
-      const created = await createRecipient.mutateAsync(newRecipientName.trim());
-      setNewRecipientName('');
-      setShowNewRecipient(false);
-      form.setValue('recipientId', created.id, { shouldValidate: true });
-      showSuccess(`Recipient "${created.name}" created`);
-    } catch (error: any) {
-      showError(error?.message || 'Failed to create recipient');
-    }
-  };
+      if (!newRecipientName.trim()) return;
+      setNewRecipientError(null);
+      try {
+        const created = await createRecipient.mutateAsync(newRecipientName.trim());
+        setNewRecipientName('');
+        setShowNewRecipient(false);
+        form.setValue('recipientId', created.id, { shouldValidate: true });
+        showSuccess(`Recipient "${created.name}" created`);
+      } catch (error: any) {
+        const message = error?.message || 'Failed to create recipient';
+        setNewRecipientError(message);
+        showError(message);
+      }
+    };
 
   const onSubmit = async (data: TransactionFormData) => {
     if (!user) {
@@ -280,31 +284,36 @@ export function TransactionForm({ onSuccess, onCancel, initialData, recipients, 
           )}
 
           {showNewRecipient && (
-            <div className="mt-2 flex gap-2 p-2 bg-navy-800/60 rounded-lg border border-navy-700">
-              <Input
-                placeholder="New recipient name"
-                value={newRecipientName}
-                onChange={(e) => setNewRecipientName(e.target.value)}
-                className="flex-1 bg-navy-800 border-navy-700"
-                autoFocus
-              />
-              <Button
-                type="button"
-                onClick={handleNewRecipientSubmit}
-                disabled={createRecipient.isPending || !newRecipientName.trim()}
-                className="bg-blue-500 hover:bg-blue-600"
-              >
-                {createRecipient.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Add'}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => setShowNewRecipient(false)}
-                className="text-navy-400"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </Button>
+            <div className="mt-2 space-y-2">
+              <div className="flex gap-2 p-2 bg-navy-800/60 rounded-lg border border-navy-700">
+                <Input
+                  placeholder="New recipient name"
+                  value={newRecipientName}
+                  onChange={(e) => setNewRecipientName(e.target.value)}
+                  className="flex-1 bg-navy-800 border-navy-700"
+                  autoFocus
+                />
+                <Button
+                  type="button"
+                  onClick={handleNewRecipientSubmit}
+                  disabled={createRecipient.isPending || !newRecipientName.trim()}
+                  className="bg-blue-500 hover:bg-blue-600"
+                >
+                  {createRecipient.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Add'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setShowNewRecipient(false)}
+                  className="text-navy-400"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </div>
+              {newRecipientError && (
+                <p className="text-red-400 text-xs" role="alert">{newRecipientError}</p>
+              )}
             </div>
           )}
         </div>

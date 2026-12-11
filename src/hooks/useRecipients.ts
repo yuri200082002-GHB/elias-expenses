@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { Recipient, RecipientSummary } from '@/types';
+import { useAuth } from '@/context/AuthContext';
 
 export function useRecipients(search?: string) {
   return useQuery({
@@ -47,11 +48,15 @@ export function useRecipientSummary(recipientId: string, dateFrom?: string, date
 
 export function useCreateRecipient() {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   return useMutation({
     mutationFn: async (name: string) => {
+      if (!user) {
+        throw new Error('You must be signed in to create a recipient');
+      }
       const { data, error } = await supabase
         .from('recipients')
-        .insert({ name })
+        .insert({ name, created_by: user.id })
         .select()
         .single();
       if (error) throw error;
