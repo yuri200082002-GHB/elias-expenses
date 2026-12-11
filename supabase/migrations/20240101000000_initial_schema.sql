@@ -203,17 +203,8 @@ create policy "Admins can update user approval and role"
   using (public.is_approved_admin())
   with check (public.is_approved_admin());
 
--- Users can update their own approval_status (for invite acceptance)
--- Role changes are still restricted to admins only
-drop policy if exists "Users can update own approval status" on public.profiles;
-create policy "Users can update own approval status"
-  on public.profiles for update
-  using (auth.uid() = id)
-  with check (
-    auth.uid() = id
-    AND approval_status = 'pending'
-    AND role = 'viewer'
-  );
+-- Users cannot update their own role or approval_status
+-- (This is enforced by the above policy only allowing admins to update)
 
 -- --------------------------------------------
 -- RECIPIENTS POLICIES
@@ -291,44 +282,7 @@ create policy "Admins can update settings"
   with check (public.is_approved_admin());
 
 -- ============================================
--- 8. FUNCTION: activate_pending_profile
--- Used by invite acceptance flow to activate a pending profile
--- Safe to retry: only updates if profile is still pending
--- ============================================
-
-create or replace function public.activate_pending_profile()
-returns public.profiles
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_profile public.profiles;
-begin
-  select * into v_profile
-  from public.profiles
-  where id = auth.uid()
-    and approval_status = 'pending'
-  for update of v_profile
-  if not found then
-    return v_profile; -- Already activated or not pending
-  end if;
-
-  update public.profiles
-  set approval_status = 'approved',
-      updated_at = now()
-  where id = v_profile.id
-    and approval_status = 'pending';
-
-  return v_profile;
-end;
-$$;
-
--- Grant execute to authenticated users
-grant execute on function public.activate_pending_profile() to authenticated;
-
--- ============================================
--- 9. INDEXES
+-- 7. INDEXES
 -- ============================================
 
 create index if not exists idx_transactions_date on public.transactions (date desc);

@@ -8,77 +8,18 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Loader2, UserCheck, UserX, Shield, User, Mail, Plus, X, Loader2 as LoaderIcon } from 'lucide-react';
+import { Loader2, UserCheck, UserX, Shield, User } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { Profile, ApprovalStatus, UserRole } from '@/types';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
 
 export function AdminUsers() {
   const { profile } = useAuth();
   const { data: users, isLoading, error, refetch } = useUsers();
   const approveMutation = useApproveUser();
   const updateRoleMutation = useUpdateUserRole();
-  const queryClient = useQueryClient();
 
   const [changingRoleId, setChangingRoleId] = useState<string | null>(null);
   const [newRole, setNewRole] = useState<UserRole>('viewer');
-  const [confirmingRoleChange, setConfirmingRoleChange] = useState<{ userId: string; role: UserRole; userName: string } | null>(null);
-
-  // Invite User dialog state
-  const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteError, setInviteError] = useState<string | null>(null);
-  const [inviteResult, setInviteResult] = useState<string | null>(null);
-  const [isInviting, setIsInviting] = useState(false);
-
-  // Invite mutation - calls the Edge Function
-  const inviteMutation = useMutation({
-    mutationFn: async (email: string) => {
-      // Call the Edge Function via fetch
-      // The Edge Function is deployed at /functions/v1/invite-user
-      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-      if (!supabaseUrl) {
-        throw new Error('Supabase URL not configured');
-      }
-      
-      // Get the current session token for authentication
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
-        throw new Error('You must be signed in to send invitations');
-      }
-      
-      const response = await fetch(`${supabaseUrl}/functions/v1/invite-user`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({ email }),
-      });
-
-      const data = await response.json();
-      
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to send invitation');
-      }
-      
-      return data;
-    },
-    onSuccess: (data) => {
-      setInviteResult(data.message || 'Invitation sent successfully');
-      setInviteEmail('');
-      setInviteDialogOpen(false);
-      // Refresh users list to show any new pending accounts
-      queryClient.invalidateQueries({ queryKey: ['users'] });
-    },
-    onError: (err: any) => {
-      setInviteError(err?.message || 'Failed to send invitation');
-    },
-  });
 
   // Filter pending users
   const pendingUsers = users?.filter(u => u.approval_status === 'pending') || [];
@@ -98,16 +39,6 @@ export function AdminUsers() {
 
   const handleRoleChange = async (userId: string, role: UserRole) => {
     try {
-      // Check if this would demote the last admin
-      if (role === 'viewer') {
-        const adminCount = approvedUsers.filter(u => u.role === 'admin').length;
-        if (adminCount <= 1 && users?.some(u => u.id === userId && u.role === 'admin')) {
-          showError('Cannot demote the last approved Admin. At least one Admin must remain.');
-          setChangingRoleId(null);
-          return;
-        }
-      }
-
       await updateRoleMutation.mutateAsync({ id: userId, role });
       showSuccess(`Role updated to ${role}`);
       setChangingRoleId(null);
@@ -118,22 +49,8 @@ export function AdminUsers() {
   };
 
   const handleRoleSelect = (userId: string, role: UserRole) => {
-    const user = users?.find(u => u.id === userId);
-    const userName = user?.full_name || user?.email || 'this user';
-    
-    // Show confirmation for Admin role changes
-    if (role === 'admin') {
-      setConfirmingRoleChange({ userId, role, userName });
-    } else {
-      // For demotion, check if it's the last admin
-      const adminCount = approvedUsers.filter(u => u.role === 'admin').length;
-      if (adminCount <= 1 && user?.role === 'admin') {
-        showError('Cannot demote the last approved Admin. At least one Admin must remain.');
-        return;
-      }
-      setChangingRoleId(userId);
-      setNewRole(role);
-    }
+    setChangingRoleId(userId);
+    setNewRole(role);
   };
 
   if (!profile || profile.role !== 'admin' || profile.approval_status !== 'approved') {
@@ -152,80 +69,9 @@ export function AdminUsers() {
 
   return (
     <div className="p-4 md:p-6 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-navy-50">User Management</h1>
-          <p className="text-navy-400 mt-1">Approve pending accounts and manage user roles</p>
-        </div>
-        <Dialog open={inviteDialogOpen} onOpenChange={setInviteDialogOpen}>
-          <DialogTrigger asChild>
-            <Button className="gap-2 bg-blue-500 hover:bg-blue-600">
-              <Mail className="h-4 w-4" aria-hidden="true" />
-              Invite User
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="bg-navy-900 border-navy-700 max-w-md">
-            <DialogHeader>
-              <DialogTitle>Invite User</DialogTitle>
-              <DialogDescription>
-                Send an invitation email to a new user. They'll receive an email with a link to accept the invitation and set up their account.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4">
-              {inviteError && (
-                <Alert variant="destructive" className="bg-red-500/10 border-red-500/20 text-red-400">
-                  <AlertDescription>{inviteError}</AlertDescription>
-                </Alert>
-              )}
-              {inviteResult && (
-                <Alert className="bg-green-500/10 border-green-500/20 text-green-400">
-                  <AlertDescription>{inviteResult}</AlertDescription>
-                </Alert>
-              )}
-              <div>
-                <Label htmlFor="inviteEmail" className="block text-sm font-medium mb-1">
-                  Email Address
-                </Label>
-                <Input
-                  id="inviteEmail"
-                  type="email"
-                  placeholder="user@example.com"
-                  value={inviteEmail}
-                  onChange={(e) => {
-                    setInviteEmail(e.target.value);
-                    setInviteError(null);
-                    setInviteResult(null);
-                  }}
-                  className="bg-navy-800 border-navy-700"
-                />
-              </div>
-              <div className="flex gap-2 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setInviteDialogOpen(false)}
-                  className="flex-1 bg-navy-800 border-navy-700"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  onClick={() => inviteMutation.mutate(inviteEmail)}
-                  disabled={inviteMutation.isPending || !inviteEmail.trim()}
-                  className="flex-1 bg-blue-500 hover:bg-blue-600"
-                >
-                  {inviteMutation.isPending ? (
-                    <>
-                      <LoaderIcon className="h-4 w-4 mr-2 animate-spin" aria-hidden="true" />
-                      Sending...
-                    </>
-                  ) : (
-                    'Send Invitation'
-                  )}
-                </Button>
-              </div>
-            </div>
-          </DialogContent>
-        </Dialog>
+      <div>
+        <h1 className="text-2xl font-bold text-navy-50">User Management</h1>
+        <p className="text-navy-400 mt-1">Approve pending accounts and manage user roles</p>
       </div>
 
       {/* Pending Users */}
@@ -409,50 +255,6 @@ export function AdminUsers() {
           )}
         </CardContent>
       </Card>
-    </div>
-
-      {/* Confirm Admin Role Change Dialog */}
-      <AlertDialog
-        open={Boolean(confirmingRoleChange)}
-        onOpenChange={(open) => !open && setConfirmingRoleChange(null)}
-      >
-        <AlertDialogContent className="bg-navy-900 border-navy-700 text-navy-50">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="text-navy-50">Confirm Admin Access</AlertDialogTitle>
-            <AlertDialogDescription className="text-navy-400">
-              Are you sure you want to grant Admin access to <strong className="text-navy-200">{confirmingRoleChange?.userName}</strong>?
-              <br /><br />
-              Admins can:
-              <ul className="list-disc list-inside mt-2 space-y-1 text-sm">
-                <li>Create, edit, and delete transactions</li>
-                <li>Manage recipients</li>
-                <li>Approve pending accounts</li>
-                <li>Change other users' roles</li>
-              </ul>
-              This action can be reversed later, but at least one approved Admin must always remain.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              onClick={() => setConfirmingRoleChange(null)}
-              className="bg-navy-800 border-navy-700 text-navy-300 hover:bg-navy-700 hover:text-white"
-            >
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (confirmingRoleChange) {
-                  handleRoleChange(confirmingRoleChange.userId, confirmingRoleChange.role);
-                }
-                setConfirmingRoleChange(null);
-              }}
-              className="bg-blue-600 hover:bg-blue-700 text-white"
-            >
-              Grant Admin Access
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }

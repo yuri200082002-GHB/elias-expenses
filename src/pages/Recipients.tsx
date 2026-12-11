@@ -47,12 +47,10 @@ export function Recipients() {
   const [editingRecipient, setEditingRecipient] = useState<Recipient | null>(null);
   const [deletingRecipientId, setDeletingRecipientId] = useState<string | null>(null);
   const [newRecipientName, setNewRecipientName] = useState('');
-  const [newRecipientError, setNewRecipientError] = useState<string | null>(null);
 
   const handleOpenCreate = () => {
     setEditingRecipient(null);
     setNewRecipientName('');
-    setNewRecipientError(null);
     setDialogOpen(true);
   };
 
@@ -83,7 +81,6 @@ export function Recipients() {
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newRecipientName.trim()) return;
-    setNewRecipientError(null);
 
     try {
       if (editingRecipient) {
@@ -97,10 +94,8 @@ export function Recipients() {
       setEditingRecipient(null);
       setNewRecipientName('');
       refetch();
-    } catch (err: any) {
-      const message = err?.message || (editingRecipient ? 'Failed to update recipient' : 'Failed to create recipient');
-      setNewRecipientError(message);
-      showError(message);
+    } catch (err) {
+      showError(editingRecipient ? 'Failed to update recipient' : 'Failed to create recipient');
     }
   };
 
@@ -149,12 +144,9 @@ export function Recipients() {
                     autoFocus
                     disabled={createMutation.isPending || updateMutation.isPending}
                   />
-                  {newRecipientError && (
-                    <p className="text-red-400 text-xs mt-1" role="alert">{newRecipientError}</p>
-                  )}
                 </div>
                 <div className="flex gap-2 pt-2">
-                  <Button type="button" variant="outline" onClick={() => { setDialogOpen(false); setEditingRecipient(null); setNewRecipientName(''); setNewRecipientError(null); }} className="flex-1 bg-navy-800 border-navy-700">
+                  <Button type="button" variant="outline" onClick={() => { setDialogOpen(false); setEditingRecipient(null); setNewRecipientName(''); }} className="flex-1 bg-navy-800 border-navy-700">
                     Cancel
                   </Button>
                   <Button type="submit" disabled={createMutation.isPending || updateMutation.isPending} className="flex-1 bg-blue-500 hover:bg-blue-600">

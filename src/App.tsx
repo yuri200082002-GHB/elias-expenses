@@ -14,7 +14,6 @@ import { ResetPassword } from "./pages/ResetPassword";
 import { Transactions } from "./pages/Transactions";
 import { Recipients } from "./pages/Recipients";
 import { AdminUsers } from "./pages/AdminUsers";
-import { AcceptInvite } from "./pages/AcceptInvite";
 import NotFound from "./pages/NotFound";
 
 function AwaitingApproval() {
@@ -45,7 +44,6 @@ function AppRoutes() {
       <Route path="/signup" element={<Signup />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
-      <Route path="/accept-invite" element={<AcceptInvite />} />
 
       {/* Protected routes with Layout */}
       <Route
