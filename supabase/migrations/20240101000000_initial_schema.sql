@@ -19,7 +19,10 @@ create table if not exists public.profiles (
   role text not null default 'viewer' check (role in ('admin', 'viewer')),
   approval_status text not null default 'pending' check (approval_status in ('pending', 'approved')),
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  invited_by uuid references auth.users(id) on delete set null,
+  invitation_token text,
+  invitation_expires timestamptz
 );
 
 -- Recipients table
@@ -203,9 +206,6 @@ create policy "Admins can update user approval and role"
   using (public.is_approved_admin())
   with check (public.is_approved_admin());
 
--- Users cannot update their own role or approval_status
--- (This is enforced by the above policy only allowing admins to update)
-
 -- --------------------------------------------
 -- RECIPIENTS POLICIES
 -- --------------------------------------------
@@ -292,6 +292,8 @@ create index if not exists idx_transactions_created_by on public.transactions (c
 create index if not exists idx_recipients_name on public.recipients (name);
 create index if not exists idx_profiles_approval on public.profiles (approval_status);
 create index if not exists idx_profiles_role on public.profiles (role);
+create index if not exists idx_profiles_invited_by on public.profiles (invited_by);
+create index if not exists idx_profiles_invitation_token on public.profiles (invitation_token);
 
 -- ============================================
 -- 8. GRANTS

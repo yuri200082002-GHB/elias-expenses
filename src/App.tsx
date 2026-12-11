@@ -11,6 +11,7 @@ import { Login } from "./pages/Login";
 import { Signup } from "./pages/Signup";
 import { ForgotPassword } from "./pages/ForgotPassword";
 import { ResetPassword } from "./pages/ResetPassword";
+import { AcceptInvitation } from "./pages/AcceptInvitation";
 import { Transactions } from "./pages/Transactions";
 import { Recipients } from "./pages/Recipients";
 import { AdminUsers } from "./pages/AdminUsers";
@@ -44,6 +45,7 @@ function AppRoutes() {
       <Route path="/signup" element={<Signup />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/accept-invitation" element={<AcceptInvitation />} />
 
       {/* Protected routes with Layout */}
       <Route

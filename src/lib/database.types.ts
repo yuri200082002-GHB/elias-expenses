@@ -10,6 +10,9 @@ export interface Database {
           approval_status: 'pending' | 'approved';
           created_at: string;
           updated_at: string;
+          invited_by: string | null;
+          invitation_token: string | null;
+          invitation_expires: string | null;
         };
         Insert: {
           id: string;
@@ -19,6 +22,9 @@ export interface Database {
           approval_status?: 'pending' | 'approved';
           created_at?: string;
           updated_at?: string;
+          invited_by?: string | null;
+          invitation_token?: string | null;
+          invitation_expires?: string | null;
         };
         Update: {
           id?: string;
@@ -28,6 +34,9 @@ export interface Database {
           approval_status?: 'pending' | 'approved';
           created_at?: string;
           updated_at?: string;
+          invited_by?: string | null;
+          invitation_token?: string | null;
+          invitation_expires?: string | null;
         };
       };
       recipients: {

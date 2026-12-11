@@ -14,6 +14,7 @@ interface AuthContextType {
   resetPassword: (email: string) => Promise<{ error: Error | null }>;
   updatePassword: (password: string) => Promise<{ error: Error | null }>;
   refreshProfile: () => Promise<void>;
+  acceptInvitation: (password: string) => Promise<{ error: Error | null }>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -95,8 +96,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const acceptInvitation = async (password: string) => {
+    // Update the user's password (they should already be authenticated via invite token)
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) return { error };
+
+    // Activate the profile as approved viewer
+    if (user) {
+      const { error: profileError } = await supabase
+        .from('profiles')
+        .update({
+          approval_status: 'approved',
+          role: 'viewer',
+          invitation_token: null,
+          invitation_expires: null
+        })
+        .eq('id', user.id);
+      
+      if (profileError) return { error: profileError };
+      
+      // Refresh profile to get updated status
+      await fetchProfile(user.id);
+    }
+
+    return { error: null };
+  };
+
   return (
-    <AuthContext.Provider value={{ user, profile, session, loading, signUp, signIn, signOut, resetPassword, updatePassword, refreshProfile }}>
+    <AuthContext.Provider value={{ user, profile, session, loading, signUp, signIn, signOut, resetPassword, updatePassword, refreshProfile, acceptInvitation }}>
       {children}
     </AuthContext.Provider>
   );

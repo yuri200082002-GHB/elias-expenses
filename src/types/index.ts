@@ -10,6 +10,9 @@ export interface Profile {
   approval_status: ApprovalStatus;
   created_at: string;
   updated_at: string;
+  invited_by: string | null;
+  invitation_token: string | null;
+  invitation_expires: string | null;
 }
 
 export interface Recipient {

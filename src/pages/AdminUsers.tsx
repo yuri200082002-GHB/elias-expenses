@@ -7,10 +7,18 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
-import { Loader2, UserCheck, UserX, Shield, User } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { Loader2, UserCheck, Shield, User, UserPlus, Mail } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
-import { Profile, ApprovalStatus, UserRole } from '@/types';
+import { UserRole } from '@/types';
+
+interface InviteResult {
+  success: boolean;
+  message: string;
+  code?: string;
+}
 
 export function AdminUsers() {
   const { profile } = useAuth();
@@ -20,12 +28,17 @@ export function AdminUsers() {
 
   const [changingRoleId, setChangingRoleId] = useState<string | null>(null);
   const [newRole, setNewRole] = useState<UserRole>('viewer');
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [inviteResult, setInviteResult] = useState<InviteResult | null>(null);
+  const [isInviting, setIsInviting] = useState(false);
 
-  // Filter pending users
   const pendingUsers = users?.filter(u => u.approval_status === 'pending') || [];
   const approvedUsers = users?.filter(u => u.approval_status === 'approved') || [];
 
   const isCurrentUser = (id: string) => profile?.id === id;
+  const approvedAdminCount = approvedUsers.filter(u => u.role === 'admin').length;
 
   const handleApprove = async (userId: string) => {
     try {
@@ -49,8 +62,73 @@ export function AdminUsers() {
   };
 
   const handleRoleSelect = (userId: string, role: UserRole) => {
+    if (role === 'viewer') {
+      const targetUser = users?.find(u => u.id === userId);
+      if (targetUser?.role === 'admin' && approvedAdminCount <= 1) {
+        showError('Cannot demote the last approved admin');
+        return;
+      }
+    }
     setChangingRoleId(userId);
     setNewRole(role);
+  };
+
+  const openInviteDialog = () => {
+    setInviteOpen(true);
+    setInviteEmail('');
+    setInviteError(null);
+    setInviteResult(null);
+  };
+
+  const closeInviteDialog = () => {
+    setInviteOpen(false);
+    setInviteEmail('');
+    setInviteError(null);
+    setInviteResult(null);
+  };
+
+  const handleInviteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteEmail.trim()) return;
+
+    setIsInviting(true);
+    setInviteError(null);
+    setInviteResult(null);
+
+    try {
+      const response = await fetch('/functions/v1/invite-user', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
+        },
+        body: JSON.stringify({ email: inviteEmail.trim() }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        if (data.code === 'USER_EXISTS') {
+          setInviteError(data.error || 'User already exists');
+        } else if (data.code === 'ALREADY_INVITED') {
+          setInviteError(data.error || 'Invitation already sent');
+        } else if (data.code === 'INVITE_FAILED') {
+          setInviteError(data.error || 'Failed to send invitation');
+        } else {
+          setInviteError(data.error || 'Failed to send invitation');
+        }
+        return;
+      }
+
+      setInviteResult(data);
+      showSuccess(data.message || 'Invitation sent');
+      closeInviteDialog();
+      refetch();
+    } catch (err: any) {
+      setInviteError(err?.message || 'Failed to send invitation');
+    } finally {
+      setIsInviting(false);
+    }
   };
 
   if (!profile || profile.role !== 'admin' || profile.approval_status !== 'approved') {
@@ -74,7 +152,13 @@ export function AdminUsers() {
         <p className="text-navy-400 mt-1">Approve pending accounts and manage user roles</p>
       </div>
 
-      {/* Pending Users */}
+      <div className="flex justify-end">
+        <Button onClick={openInviteDialog} className="gap-2 bg-blue-500 hover:bg-blue-600 text-white">
+          <UserPlus className="h-4 w-4" aria-hidden="true" />
+          Invite User
+        </Button>
+      </div>
+
       <Card className="bg-navy-900 border-navy-700">
         <CardHeader>
           <div className="flex items-center justify-between">
@@ -148,7 +232,6 @@ export function AdminUsers() {
         </CardContent>
       </Card>
 
-      {/* Approved Users */}
       <Card className="bg-navy-900 border-navy-700">
         <CardHeader>
           <CardTitle className="text-navy-50 flex items-center gap-2">
@@ -255,6 +338,58 @@ export function AdminUsers() {
           )}
         </CardContent>
       </Card>
+
+      <AlertDialog open={inviteOpen} onOpenChange={setInviteOpen}>
+        <AlertDialogContent className="bg-navy-900 border-navy-700 text-navy-50">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-navy-50">Invite User</AlertDialogTitle>
+            <AlertDialogDescription className="text-navy-400">
+              Send an invitation to a new user. They will receive an email with a link to set up their account.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <form onSubmit={handleInviteSubmit} className="space-y-4">
+            <div>
+              <Label htmlFor="inviteEmail" className="block text-sm font-medium mb-1">
+                Email Address
+              </Label>
+              <div className="relative">
+                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-navy-400" aria-hidden="true" />
+                <Input
+                  id="inviteEmail"
+                  type="email"
+                  placeholder="user@example.com"
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  className="pl-10 bg-navy-800 border-navy-700"
+                  autoFocus
+                  disabled={isInviting}
+                />
+              </div>
+              {inviteError && (
+                <p className="text-red-400 text-xs mt-1" role="alert">{inviteError}</p>
+              )}
+              {inviteResult && (
+                <p className="text-green-400 text-xs mt-1" role="status">{inviteResult.message}</p>
+              )}
+            </div>
+            <div className="flex gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={closeInviteDialog} className="flex-1 bg-navy-800 border-navy-700">
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isInviting || !inviteEmail.trim()} className="flex-1 bg-blue-500 hover:bg-blue-600">
+                {isInviting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden="true" />
+                    Sending...
+                  </>
+                ) : (
+                  'Send Invitation'
+                )}
+              </Button>
+            </div>
+          </form>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
