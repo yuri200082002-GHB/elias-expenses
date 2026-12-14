@@ -92,8 +92,15 @@ export function TransactionForm({ onSuccess, onCancel, initialData, recipients, 
 
   const handleNewRecipientSubmit = async () => {
     if (!newRecipientName.trim()) return;
+    if (!user) {
+      showError('You must be signed in to create a recipient');
+      return;
+    }
     try {
-      const created = await createRecipient.mutateAsync(newRecipientName.trim());
+      const created = await createRecipient.mutateAsync({
+        name: newRecipientName.trim(),
+        createdBy: user.id,
+      });
       setNewRecipientName('');
       setShowNewRecipient(false);
       form.setValue('recipientId', created.id, { shouldValidate: true });

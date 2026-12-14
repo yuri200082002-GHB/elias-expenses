@@ -49,10 +49,13 @@ export function useRecipientSummary(recipientId: string, dateFrom?: string, date
 export function useCreateRecipient() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (name: string) => {
+    mutationFn: async ({ name, createdBy }: { name: string; createdBy: string }) => {
+      if (!createdBy) {
+        throw new Error('User must be signed in to create a recipient');
+      }
       const { data, error } = await supabase
         .from('recipients')
-        .insert({ name } as any)
+        .insert({ name, created_by: createdBy } as any)
         .select()
         .single();
       if (error) throw error;

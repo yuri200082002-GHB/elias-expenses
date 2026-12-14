@@ -22,7 +22,7 @@ import { showSuccess, showError } from '@/utils/toast';
 import { Recipient } from '@/types';
 
 export function Recipients() {
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
   const { data: settings } = useSettings();
   const isAdmin = profile?.role === 'admin' && profile?.approval_status === 'approved';
 
@@ -82,20 +82,25 @@ export function Recipients() {
     e.preventDefault();
     if (!newRecipientName.trim()) return;
 
+    if (!editingRecipient && !user) {
+      showError('You must be signed in to create a recipient');
+      return;
+    }
+
     try {
       if (editingRecipient) {
         await updateMutation.mutateAsync({ id: editingRecipient.id, name: newRecipientName.trim() });
         showSuccess('Recipient updated');
       } else {
-        await createMutation.mutateAsync(newRecipientName.trim());
+        await createMutation.mutateAsync({ name: newRecipientName.trim(), createdBy: user!.id });
         showSuccess('Recipient created');
       }
       setDialogOpen(false);
       setEditingRecipient(null);
       setNewRecipientName('');
       refetch();
-    } catch (err) {
-      showError(editingRecipient ? 'Failed to update recipient' : 'Failed to create recipient');
+    } catch (err: any) {
+      showError(err?.message || (editingRecipient ? 'Failed to update recipient' : 'Failed to create recipient'));
     }
   };
 
