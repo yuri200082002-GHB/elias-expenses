@@ -19,7 +19,7 @@ export function useUpdateSettings() {
     mutationFn: async (settings: Partial<Settings>) => {
       const { data, error } = await supabase
         .from('settings')
-        .update(settings)
+        .update(settings as any)
         .eq('id', 1)
         .select()
         .single();

@@ -216,7 +216,7 @@ export function Recipients() {
                     >
                       <TableCell className="text-navy-50 font-medium">{recipient.name}</TableCell>
                       <TableCell className="text-right text-navy-300">
-                        {formatCurrency(outgoingTotals?.[recipient.id]?.totalOutgoing || 0, settings)}
+                        {formatCurrency(outgoingTotals?.[recipient.id]?.totalOutgoing || 0, settings || { id: 1, currency_code: 'USD', currency_symbol: '$', updated_at: '' })}
                       </TableCell>
                       <TableCell className="text-right text-navy-400">
                         {outgoingTotals?.[recipient.id]?.transactionCount || 0}
@@ -362,7 +362,7 @@ export function Recipients() {
               <div className="text-center p-4 bg-red-500/10 rounded-lg border border-red-500/20">
                 <p className="text-xs text-red-400 uppercase tracking-wider">Total Outgoing</p>
                 <p className="text-2xl font-bold text-red-400 mt-1">
-                  {summaryLoading ? <Skeleton className="h-8 w-28 mx-auto" /> : formatCurrency(recipientSummary?.totalOutgoing || 0, settings)}
+                  {summaryLoading ? <Skeleton className="h-8 w-28 mx-auto" /> : formatCurrency(recipientSummary?.totalOutgoing || 0, settings || { id: 1, currency_code: 'USD', currency_symbol: '$', updated_at: '' })}
                 </p>
               </div>
               <div className="text-center p-4 bg-blue-500/10 rounded-lg border border-blue-500/20">
@@ -384,22 +384,25 @@ export function Recipients() {
                 </div>
               ) : recipientSummary?.transactions && recipientSummary.transactions.length > 0 ? (
                 <div className="space-y-2">
-                  {recipientSummary.transactions.map((t) => (
-                    <div key={`${selectedRecipient.id}-${t.date}-${t.amount_cents}`} className="flex items-center justify-between p-3 rounded-lg bg-navy-800/50 border border-navy-700">
-                      <div className="flex items-center gap-3">
-                        <div className="p-2 rounded-lg bg-red-500/20">
-                          <Eye className="h-5 w-5 text-red-400" aria-hidden="true" />
+                  {recipientSummary.transactions.map((t) => {
+                    const tx = t as { date: string; amount_cents: number; notes: string | null };
+                    return (
+                      <div key={`${selectedRecipient.id}-${tx.date}-${tx.amount_cents}`} className="flex items-center justify-between p-3 rounded-lg bg-navy-800/50 border border-navy-700">
+                        <div className="flex items-center gap-3">
+                          <div className="p-2 rounded-lg bg-red-500/20">
+                            <Eye className="h-5 w-5 text-red-400" aria-hidden="true" />
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium text-navy-50">{formatDate(tx.date)}</p>
+                            <p className="text-xs text-navy-400 truncate max-w-xs">{tx.notes || 'No notes'}</p>
+                          </div>
                         </div>
-                        <div>
-                          <p className="text-sm font-medium text-navy-50">{formatDate(t.date)}</p>
-                          <p className="text-xs text-navy-400 truncate max-w-xs">{t.notes || 'No notes'}</p>
-                        </div>
+                        <span className="text-sm font-semibold text-red-400">
+                          -{formatCurrency(tx.amount_cents, settings || { id: 1, currency_code: 'USD', currency_symbol: '$', updated_at: '' })}
+                        </span>
                       </div>
-                      <span className="text-sm font-semibold text-red-400">
-                        -{formatCurrency(t.amount_cents, settings)}
-                      </span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="text-center py-8 text-navy-400">

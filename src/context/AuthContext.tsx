@@ -110,7 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           role: 'viewer',
           invitation_token: null,
           invitation_expires: null
-        })
+        } as any)
         .eq('id', user.id);
       
       if (profileError) return { error: profileError };

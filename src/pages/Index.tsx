@@ -211,7 +211,7 @@ function TransactionRow({
             isIncoming ? 'text-green-400' : 'text-red-400'
           }`}
         >
-          {isIncoming ? '+' : '-'}{formatCurrency(transaction.amount_cents, settings)}
+          {isIncoming ? '+' : '-'}{formatCurrency(transaction.amount_cents, settings || { id: 1, currency_code: 'USD', currency_symbol: '$', updated_at: '' })}
         </span>
       </div>
     </div>

@@ -34,11 +34,12 @@ export function useRecipientSummary(recipientId: string, dateFrom?: string, date
       const { data, error } = await query;
       if (error) throw error;
 
-      const totalOutgoing = data.reduce((sum, t) => sum + t.amount_cents, 0);
+      const rows = data as { amount_cents: number; date: string; notes: string | null; recipient_id: string | null }[];
+      const totalOutgoing = rows.reduce((sum, t) => sum + t.amount_cents, 0);
       return {
-        transactions: data,
+        transactions: rows,
         totalOutgoing,
-        transactionCount: data.length,
+        transactionCount: rows.length,
       };
     },
     enabled: !!recipientId,
@@ -51,7 +52,7 @@ export function useCreateRecipient() {
     mutationFn: async (name: string) => {
       const { data, error } = await supabase
         .from('recipients')
-        .insert({ name })
+        .insert({ name } as any)
         .select()
         .single();
       if (error) throw error;
@@ -69,7 +70,7 @@ export function useUpdateRecipient() {
     mutationFn: async ({ id, name }: { id: string; name: string }) => {
       const { data, error } = await supabase
         .from('recipients')
-        .update({ name })
+        .update({ name } as any)
         .eq('id', id)
         .select()
         .single();
@@ -106,9 +107,11 @@ export function useRecipientOutgoingTotals() {
         .eq('type', 'outgoing');
       if (error) throw error;
 
+      const rows = data as { recipient_id: string | null; amount_cents: number }[];
       const totals: Record<string, { totalOutgoing: number; transactionCount: number }> = {};
-      data.forEach((t) => {
+      rows.forEach((t) => {
         const recipientId = t.recipient_id;
+        if (!recipientId) return;
         if (!totals[recipientId]) {
           totals[recipientId] = { totalOutgoing: 0, transactionCount: 0 };
         }

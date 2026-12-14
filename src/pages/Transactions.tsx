@@ -73,7 +73,8 @@ export function Transactions() {
   const hasFilters = Boolean(dateFrom || dateTo || type !== 'all' || recipientId !== 'all');
 
   const { data: transactions, isLoading, error, refetch } = useTransactions(filters);
-  const { data: filteredTotals, isLoading: totalsLoading } = useFilteredTotals(filters);
+  const { data: filteredTotalsRaw, isLoading: totalsLoading } = useFilteredTotals(filters);
+  const filteredTotals = filteredTotalsRaw as { incoming: number; outgoing: number; net: number } | undefined;
 
   const deleteMutation = useDeleteTransaction();
 
@@ -279,19 +280,19 @@ export function Transactions() {
               <div className="p-3 bg-green-500/10 rounded-lg border border-green-500/20">
                 <p className="text-xs font-medium text-green-400 uppercase tracking-wider">Incoming</p>
                 <p className="text-xl font-bold text-green-400 mt-1">
-                  {totalsLoading ? <Skeleton className="h-6 w-24" /> : formatCurrency(filteredTotals?.incoming || 0, settings)}
+                  {totalsLoading ? <Skeleton className="h-6 w-24" /> : formatCurrency(filteredTotals?.incoming || 0, settings || { id: 1, currency_code: 'USD', currency_symbol: '$', updated_at: '' })}
                 </p>
               </div>
               <div className="p-3 bg-red-500/10 rounded-lg border border-red-500/20">
                 <p className="text-xs font-medium text-red-400 uppercase tracking-wider">Outgoing</p>
                 <p className="text-xl font-bold text-red-400 mt-1">
-                  {totalsLoading ? <Skeleton className="h-6 w-24" /> : formatCurrency(filteredTotals?.outgoing || 0, settings)}
+                  {totalsLoading ? <Skeleton className="h-6 w-24" /> : formatCurrency(filteredTotals?.outgoing || 0, settings || { id: 1, currency_code: 'USD', currency_symbol: '$', updated_at: '' })}
                 </p>
               </div>
               <div className="p-3 bg-blue-500/10 rounded-lg border border-blue-500/20">
                 <p className="text-xs font-medium text-blue-400 uppercase tracking-wider">Net Change</p>
                 <p className="text-xl font-bold text-blue-400 mt-1">
-                  {totalsLoading ? <Skeleton className="h-6 w-24" /> : formatCurrency(filteredTotals?.net || 0, settings)}
+                  {totalsLoading ? <Skeleton className="h-6 w-24" /> : formatCurrency(filteredTotals?.net || 0, settings || { id: 1, currency_code: 'USD', currency_symbol: '$', updated_at: '' })}
                 </p>
               </div>
             </div>
@@ -375,7 +376,7 @@ export function Transactions() {
                         </TableCell>
                         <TableCell className="text-right whitespace-nowrap font-semibold">
                           <span className={cn(isIncoming ? 'text-green-400' : 'text-red-400')}>
-                            {isIncoming ? '+' : '-'}{formatCurrency(transaction.amount_cents, settings)}
+                            {isIncoming ? '+' : '-'}{formatCurrency(transaction.amount_cents, settings || { id: 1, currency_code: 'USD', currency_symbol: '$', updated_at: '' })}
                           </span>
                         </TableCell>
                         {isAdmin && (
@@ -426,7 +427,7 @@ export function Transactions() {
               Are you sure you want to delete this transaction of{' '}
               <strong className="text-navy-200">
                 {deletingTransaction
-                  ? formatCurrency(deletingTransaction.amount_cents, settings)
+                  ? formatCurrency(deletingTransaction.amount_cents, settings || { id: 1, currency_code: 'USD', currency_symbol: '$', updated_at: '' })
                   : ''}
               </strong>
               ? This action cannot be undone and will update the shared ledger balance.

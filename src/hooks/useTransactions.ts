@@ -42,16 +42,17 @@ export function useLedgerSummary() {
       const { data, error } = await supabase
         .from('transactions')
         .select('type, amount_cents');
-      
+
       if (error) throw error;
 
+      const rows = data as { type: 'incoming' | 'outgoing'; amount_cents: number }[];
       const summary: LedgerSummary = {
         currentBalance: 0,
         totalIncoming: 0,
         totalOutgoing: 0,
       };
 
-      data.forEach((t) => {
+      rows.forEach((t) => {
         if (t.type === 'incoming') {
           summary.totalIncoming += t.amount_cents;
           summary.currentBalance += t.amount_cents;
@@ -90,8 +91,9 @@ export function useFilteredTotals(filters?: TransactionFilters) {
       const { data, error } = await query;
       if (error) throw error;
 
+      const rows = data as { type: 'incoming' | 'outgoing'; amount_cents: number }[];
       const totals = { incoming: 0, outgoing: 0, net: 0 };
-      data.forEach((t) => {
+      rows.forEach((t) => {
         if (t.type === 'incoming') {
           totals.incoming += t.amount_cents;
           totals.net += t.amount_cents;
@@ -112,7 +114,7 @@ export function useCreateTransaction() {
     mutationFn: async (transaction: Omit<Transaction, 'id' | 'created_at' | 'updated_at' | 'recipient'>) => {
       const { data, error } = await supabase
         .from('transactions')
-        .insert(transaction)
+        .insert(transaction as any)
         .select()
         .single();
       if (error) throw error;
@@ -133,7 +135,7 @@ export function useUpdateTransaction() {
     mutationFn: async ({ id, ...updates }: Partial<Transaction> & { id: string }) => {
       const { data, error } = await supabase
         .from('transactions')
-        .update(updates)
+        .update(updates as any)
         .eq('id', id)
         .select()
         .single();

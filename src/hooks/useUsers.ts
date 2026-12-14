@@ -19,7 +19,7 @@ export function useUpdateUserRole() {
     mutationFn: async ({ id, role }: { id: string; role: 'admin' | 'viewer' }) => {
       const { data, error } = await supabase
         .from('profiles')
-        .update({ role })
+        .update({ role } as any)
         .eq('id', id)
         .select()
         .single();
@@ -38,7 +38,7 @@ export function useApproveUser() {
     mutationFn: async (id: string) => {
       const { data, error } = await supabase
         .from('profiles')
-        .update({ approval_status: 'approved' })
+        .update({ approval_status: 'approved' } as any)
         .eq('id', id)
         .select()
         .single();
