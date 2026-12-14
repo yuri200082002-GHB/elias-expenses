@@ -103,14 +103,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // Activate the profile as approved viewer
     if (user) {
-      const { error: profileError } = await supabase
-        .from('profiles')
+      const { error: profileError } = await (supabase
+        .from('profiles') as any)
         .update({
           approval_status: 'approved',
           role: 'viewer',
           invitation_token: null,
           invitation_expires: null
-        } as any)
+        })
         .eq('id', user.id);
       
       if (profileError) return { error: profileError };
