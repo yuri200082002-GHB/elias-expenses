@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { Profile } from '@/types';
@@ -40,13 +40,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  const initialLoadDoneRef = useRef(false);
+
   useEffect(() => {
     // Listen for auth changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
       setUser(session?.user ?? null);
       if (session?.user) {
-        setLoading(true);
+        // Only block the UI on the very first load. Token refreshes (which
+        // fire on tab refocus / window regain) must not flip `loading` back
+        // to true, otherwise ProtectedRoute unmounts the page — and any
+        // open dialog/form — while the profile refetches.
+        if (!initialLoadDoneRef.current) {
+          initialLoadDoneRef.current = true;
+          setLoading(true);
+        }
         setTimeout(() => { void fetchProfile(session.user.id).finally(() => setLoading(false)); }, 0);
         return;
       } else {

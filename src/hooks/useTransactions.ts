@@ -104,7 +104,10 @@ export function useFilteredTotals(filters?: TransactionFilters) {
       });
       return totals;
     },
-    enabled: !!filters && (filters.dateFrom || filters.dateTo || filters.type || filters.recipientId),
+    enabled: Boolean(
+      filters &&
+        (filters.dateFrom || filters.dateTo || filters.type || filters.recipientId)
+    ),
   });
 }
 

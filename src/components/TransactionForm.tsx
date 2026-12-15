@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -17,6 +17,13 @@ import { useCreateRecipient } from '@/hooks/useRecipients';
 import { useCreateTransaction, useUpdateTransaction } from '@/hooks/useTransactions';
 import { useAuth } from '@/context/AuthContext';
 import { showSuccess, showError } from '@/utils/toast';
+import {
+  loadDraft,
+  saveDraft,
+  clearDraft,
+  hasDraftContent,
+  type TransactionDraft,
+} from '@/lib/transactionDraft';
 
 const transactionSchema = z.object({
   type: z.enum(['incoming', 'outgoing']),
@@ -52,6 +59,7 @@ export function TransactionForm({ onSuccess, onCancel, initialData, recipients, 
   const { user } = useAuth();
   const [showNewRecipient, setShowNewRecipient] = useState(false);
   const [newRecipientName, setNewRecipientName] = useState('');
+  const newRecipientNameRef = useRef('');
   const createRecipient = useCreateRecipient();
   const createTransaction = useCreateTransaction();
   const updateTransaction = useUpdateTransaction();
@@ -79,16 +87,106 @@ export function TransactionForm({ onSuccess, onCancel, initialData, recipients, 
         notes: initialData.notes || '',
       });
     } else {
-      form.reset({
-        type: 'outgoing',
-        amount: '',
-        date: format(new Date(), 'yyyy-MM-dd'),
-        senderName: '',
-        recipientId: '',
-        notes: '',
-      });
+      // Restore an unfinished draft (create mode only)
+      const draft = user ? loadDraft(user.id) : null;
+      if (draft && hasDraftContent(draft)) {
+        form.reset({
+          type: draft.type,
+          amount: draft.amount,
+          date: draft.date,
+          senderName: draft.senderName || '',
+          recipientId: draft.recipientId || '',
+          notes: draft.notes || '',
+        });
+        if (draft.newRecipientName) {
+          setNewRecipientName(draft.newRecipientName);
+          setShowNewRecipient(true);
+        }
+      } else {
+        form.reset({
+          type: 'outgoing',
+          amount: '',
+          date: format(new Date(), 'yyyy-MM-dd'),
+          senderName: '',
+          recipientId: '',
+          notes: '',
+        });
+      }
     }
-  }, [initialData, form]);
+  }, [initialData, form, user]);
+
+  // Sync newRecipientName into a ref for use in draft persistence
+  useEffect(() => { newRecipientNameRef.current = newRecipientName; }, [newRecipientName]);
+
+  // Persist draft on every field change (create mode only)
+  useEffect(() => {
+    if (initialData || !user) return;
+    const subscription = form.watch((values) => {
+      const draft: TransactionDraft = {
+        type: values.type as 'incoming' | 'outgoing',
+        amount: values.amount || '',
+        date: values.date || '',
+        senderName: values.senderName || '',
+        recipientId: values.recipientId || '',
+        notes: values.notes || '',
+        newRecipientName: newRecipientNameRef.current,
+      };
+      if (hasDraftContent(draft)) {
+        saveDraft(user.id, draft);
+      } else {
+        clearDraft(user.id);
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, [form, user, initialData]);
+
+  // Persist draft when the new-recipient name changes
+  useEffect(() => {
+    if (initialData || !user) return;
+    const values = form.getValues();
+    const draft: TransactionDraft = {
+      type: values.type,
+      amount: values.amount || '',
+      date: values.date || '',
+      senderName: values.senderName || '',
+      recipientId: values.recipientId || '',
+      notes: values.notes || '',
+      newRecipientName,
+    };
+    if (hasDraftContent(draft)) {
+      saveDraft(user.id, draft);
+    } else {
+      clearDraft(user.id);
+    }
+  }, [newRecipientName, form, user, initialData]);
+
+  // Flush draft on visibility change / page hide so a refresh or tab switch
+  // never loses the latest keystrokes
+  useEffect(() => {
+    if (initialData || !user) return;
+    const flush = () => {
+      const values = form.getValues();
+      const draft: TransactionDraft = {
+        type: values.type,
+        amount: values.amount || '',
+        date: values.date || '',
+        senderName: values.senderName || '',
+        recipientId: values.recipientId || '',
+        notes: values.notes || '',
+        newRecipientName: newRecipientNameRef.current,
+      };
+      if (hasDraftContent(draft)) {
+        saveDraft(user.id, draft);
+      }
+    };
+    const onVisibility = () => { if (document.visibilityState === 'hidden') flush(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', flush);
+    };
+  }, [form, user, initialData]);
 
   const handleNewRecipientSubmit = async () => {
     if (!newRecipientName.trim()) return;
@@ -141,9 +239,14 @@ export function TransactionForm({ onSuccess, onCancel, initialData, recipients, 
           created_by: user.id,
         });
         showSuccess('Transaction added successfully');
+        // Clear the draft only after a successful save
+        if (user) {
+          clearDraft(user.id);
+        }
       }
       onSuccess();
     } catch (err: any) {
+      // Keep the draft if save fails
       showError(err?.message || 'Failed to save transaction');
     }
   };
@@ -212,7 +315,7 @@ export function TransactionForm({ onSuccess, onCancel, initialData, recipients, 
                 {form.watch('date') ? format(new Date(form.watch('date')), 'MMM d, yyyy') : 'Select date'}
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="bg-navy-900 border-navy-700" align="start">
+            <PopoverContent className="w-auto max-w-[calc(100vw-2rem)] bg-navy-900 border-navy-700 p-0" align="start">
               <Calendar
                 mode="single"
                 selected={form.watch('date') ? new Date(form.watch('date')) : undefined}
@@ -334,7 +437,13 @@ export function TransactionForm({ onSuccess, onCancel, initialData, recipients, 
         <Button
           type="button"
           variant="outline"
-          onClick={onCancel}
+          onClick={() => {
+            // Explicit discard: clear the draft
+            if (user && !initialData) {
+              clearDraft(user.id);
+            }
+            onCancel();
+          }}
           disabled={isSaving}
           className="flex-1 bg-navy-800 border-navy-700"
         >

@@ -317,7 +317,7 @@ export function Recipients() {
                         <ChevronDown className="ml-1 h-3 w-3" aria-hidden="true" />
                       </Button>
                     </PopoverTrigger>
-                    <PopoverContent className="bg-navy-900 border-navy-700" align="start">
+                    <PopoverContent className="w-auto max-w-[calc(100vw-2rem)] bg-navy-900 border-navy-700 p-0" align="start">
                       <Calendar
                         mode="single"
                         selected={detailDateFrom ? new Date(detailDateFrom) : undefined}
@@ -342,7 +342,7 @@ export function Recipients() {
                         <ChevronDown className="ml-1 h-3 w-3" aria-hidden="true" />
                       </Button>
                     </PopoverTrigger>
-                    <PopoverContent className="bg-navy-900 border-navy-700" align="start">
+                    <PopoverContent className="w-auto max-w-[calc(100vw-2rem)] bg-navy-900 border-navy-700 p-0" align="start">
                       <Calendar
                         mode="single"
                         selected={detailDateTo ? new Date(detailDateTo) : undefined}

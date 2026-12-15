@@ -42,7 +42,7 @@ export function useRecipientSummary(recipientId: string, dateFrom?: string, date
         transactionCount: rows.length,
       };
     },
-    enabled: !!recipientId,
+    enabled: Boolean(recipientId),
   });
 }
 

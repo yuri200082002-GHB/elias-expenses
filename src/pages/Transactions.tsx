@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
+import { loadDraft, clearDraft, hasDraftContent } from '@/lib/transactionDraft';
 import {
   useTransactions,
   useFilteredTotals,
@@ -52,7 +53,7 @@ import { showSuccess, showError } from '@/utils/toast';
 import { Transaction, TransactionFilters } from '@/types';
 
 export function Transactions() {
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
   const { data: settings } = useSettings();
   const { data: recipients } = useRecipients();
   const isAdmin = profile?.role === 'admin' && profile?.approval_status === 'approved';
@@ -82,9 +83,30 @@ export function Transactions() {
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
 
+  // Restore an unfinished draft on mount (e.g., after a page refresh)
+  useEffect(() => {
+    if (!user) return;
+    const draft = loadDraft(user.id);
+    if (draft && hasDraftContent(draft)) {
+      setEditingTransaction(null);
+      setDialogOpen(true);
+    }
+  }, [user]);
+
   const handleOpenCreate = () => {
     setEditingTransaction(null);
     setDialogOpen(true);
+  };
+
+  const handleDialogOpenChange = (open: boolean) => {
+    if (!open && !editingTransaction && user) {
+      // Explicit close (X button, Escape, overlay click) — clear the draft
+      clearDraft(user.id);
+    }
+    setDialogOpen(open);
+    if (!open) {
+      setEditingTransaction(null);
+    }
   };
 
   const handleEdit = (transaction: Transaction) => {
@@ -125,7 +147,7 @@ export function Transactions() {
           <p className="text-navy-400 mt-1">View, filter, and manage all ledger transactions</p>
         </div>
         {isAdmin && (
-          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <Dialog open={dialogOpen} onOpenChange={handleDialogOpenChange}>
             <DialogTrigger asChild>
               <Button onClick={handleOpenCreate} className="gap-2 bg-blue-500 hover:bg-blue-600 text-white shadow-sm">
                 <Plus className="h-4 w-4" aria-hidden="true" />
@@ -195,7 +217,7 @@ export function Transactions() {
                       <CalendarIcon className="h-3.5 w-3.5 text-navy-400 shrink-0" aria-hidden="true" />
                     </Button>
                   </PopoverTrigger>
-                  <PopoverContent className="bg-navy-900 border-navy-700 p-0" align="start">
+                  <PopoverContent className="w-auto max-w-[calc(100vw-2rem)] bg-navy-900 border-navy-700 p-0" align="start">
                     <Calendar
                       mode="single"
                       selected={dateFrom ? new Date(dateFrom) : undefined}
@@ -221,7 +243,7 @@ export function Transactions() {
                       <CalendarIcon className="h-3.5 w-3.5 text-navy-400 shrink-0" aria-hidden="true" />
                     </Button>
                   </PopoverTrigger>
-                  <PopoverContent className="bg-navy-900 border-navy-700 p-0" align="start">
+                  <PopoverContent className="w-auto max-w-[calc(100vw-2rem)] bg-navy-900 border-navy-700 p-0" align="start">
                     <Calendar
                       mode="single"
                       selected={dateTo ? new Date(dateTo) : undefined}
