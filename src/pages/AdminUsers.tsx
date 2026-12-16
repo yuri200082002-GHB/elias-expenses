@@ -13,6 +13,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Loader2, UserCheck, Shield, User, UserPlus, Mail } from 'lucide-react';
 import { showSuccess, showError } from '@/utils/toast';
 import { UserRole } from '@/types';
+import { supabase } from '@/lib/supabase';
 
 interface InviteResult {
   success: boolean;
@@ -96,44 +97,35 @@ export function AdminUsers() {
     setInviteResult(null);
 
     try {
-      const accessToken = session?.access_token;
-      if (!accessToken) {
-        setInviteError('Not authenticated. Please sign in again.');
+      const { data, error: invokeError } = await supabase.functions.invoke(
+        'invite-user',
+        {
+          body: { email: inviteEmail.trim() },
+        }
+      );
+
+      if (invokeError) {
+        setInviteError(invokeError.message || 'Failed to send invitation');
         return;
       }
 
-      const response = await fetch('/functions/v1/invite-user', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ email: inviteEmail.trim() }),
-      });
+      const result = data as { success?: boolean; message?: string; code?: string; error?: string };
 
-      const contentType = response.headers.get('content-type') || '';
-      if (!contentType.includes('application/json')) {
-        setInviteError(`Server error (${response.status}). Please try again.`);
-        return;
-      }
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        if (data.code === 'USER_EXISTS') {
-          setInviteError(data.error || 'User already exists');
-        } else if (data.code === 'ALREADY_INVITED') {
-          setInviteError(data.error || 'Invitation already sent');
-        } else if (data.code === 'INVITE_FAILED') {
-          setInviteError(data.error || 'Failed to send invitation');
+      if (!result.success) {
+        if (result.code === 'USER_EXISTS') {
+          setInviteError(result.error || 'User already exists');
+        } else if (result.code === 'ALREADY_INVITED') {
+          setInviteError(result.error || 'Invitation already sent');
+        } else if (result.code === 'INVITE_FAILED') {
+          setInviteError(result.error || 'Failed to send invitation');
         } else {
-          setInviteError(data.error || 'Failed to send invitation');
+          setInviteError(result.error || 'Failed to send invitation');
         }
         return;
       }
 
-      setInviteResult(data);
-      showSuccess(data.message || 'Invitation sent');
+      setInviteResult(result);
+      showSuccess(result.message || 'Invitation sent');
       closeInviteDialog();
       refetch();
     } catch (err: any) {
