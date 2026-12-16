@@ -140,6 +140,7 @@ serve(async (req) => {
         data: {
           invited_by: user.id,
           invited_at: new Date().toISOString(),
+          role: 'viewer',
         },
       }
     );
