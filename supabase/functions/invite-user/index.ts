@@ -9,7 +9,13 @@ const corsHeaders = {
 serve(async (req) => {
   // Handle CORS preflight
   if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
+    return new Response("ok", {
+      headers: {
+        ...corsHeaders,
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Max-Age": "86400",
+      },
+    });
   }
 
   try {
@@ -121,8 +127,9 @@ serve(async (req) => {
     }
 
     // Get the redirect URL from environment or use default
-    const redirectUrl = Deno.env.get("INVITE_REDIRECT_URL") || 
-      `${Deno.env.get("SUPABASE_URL")?.replace(".supabase.co", "")}/accept-invitation`;
+    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+    const redirectUrl = Deno.env.get("INVITE_REDIRECT_URL") ||
+      `${new URL(supabaseUrl).origin}/accept-invitation`;
 
     // Send invitation using Supabase Admin API
     const { data: inviteData, error: inviteError } = await supabaseAdmin.auth.admin.inviteUserByEmail(

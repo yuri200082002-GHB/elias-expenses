@@ -21,7 +21,7 @@ interface InviteResult {
 }
 
 export function AdminUsers() {
-  const { profile } = useAuth();
+  const { profile, session } = useAuth();
   const { data: users, isLoading, error, refetch } = useUsers();
   const approveMutation = useApproveUser();
   const updateRoleMutation = useUpdateUserRole();
@@ -96,14 +96,26 @@ export function AdminUsers() {
     setInviteResult(null);
 
     try {
+      const accessToken = session?.access_token;
+      if (!accessToken) {
+        setInviteError('Not authenticated. Please sign in again.');
+        return;
+      }
+
       const response = await fetch('/functions/v1/invite-user', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
+          'Authorization': `Bearer ${accessToken}`,
         },
         body: JSON.stringify({ email: inviteEmail.trim() }),
       });
+
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setInviteError(`Server error (${response.status}). Please try again.`);
+        return;
+      }
 
       const data = await response.json();
 
