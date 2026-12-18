@@ -13,6 +13,7 @@ export interface Database {
           invited_by: string | null;
           invitation_token: string | null;
           invitation_expires: string | null;
+          deleted_at: string | null;
         };
         Insert: {
           id: string;
@@ -25,6 +26,7 @@ export interface Database {
           invited_by?: string | null;
           invitation_token?: string | null;
           invitation_expires?: string | null;
+          deleted_at?: string | null;
         };
         Update: {
           id?: string;
@@ -37,6 +39,7 @@ export interface Database {
           invited_by?: string | null;
           invitation_token?: string | null;
           invitation_expires?: string | null;
+          deleted_at?: string | null;
         };
       };
       recipients: {

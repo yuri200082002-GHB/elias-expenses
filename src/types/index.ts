@@ -13,6 +13,7 @@ export interface Profile {
   invited_by: string | null;
   invitation_token: string | null;
   invitation_expires: string | null;
+  deleted_at: string | null;
 }
 
 export interface Recipient {

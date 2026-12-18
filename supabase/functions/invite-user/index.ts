@@ -91,40 +91,52 @@ serve(async (req) => {
       );
     }
 
+    const normalizedEmail = email.toLowerCase().trim();
+
     // Validate email format
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
+    if (!emailRegex.test(normalizedEmail)) {
       return new Response(
         JSON.stringify({ error: "Invalid email format" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    // Check if user already exists
+    // Check if a profile already exists for this email
     const { data: existingProfile } = await supabaseAdmin
       .from("profiles")
-      .select("id, email, approval_status")
-      .eq("email", email.toLowerCase())
+      .select("id, email, approval_status, invited_by")
+      .eq("email", normalizedEmail)
       .single();
 
     if (existingProfile) {
       if (existingProfile.approval_status === "approved") {
         return new Response(
-          JSON.stringify({ 
-            error: "User already exists and is approved",
-            code: "USER_EXISTS"
-          }),
-          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      } else {
-        return new Response(
-          JSON.stringify({ 
-            error: "User already exists and is pending approval",
-            code: "USER_PENDING"
-          }),
+          JSON.stringify({ error: "User already exists and is approved", code: "USER_EXISTS" }),
           { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
+      if (existingProfile.invited_by !== null) {
+        return new Response(
+          JSON.stringify({ error: "Invitation already sent to this email", code: "ALREADY_INVITED" }),
+          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      // Pending self-signup (not invited) - treat as user exists
+      return new Response(
+        JSON.stringify({ error: "User already exists and is pending approval", code: "USER_PENDING" }),
+        { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Check if an auth user already exists (not yet in profiles)
+    const { data: existingAuthUsers } = await supabaseAdmin.auth.admin.listUsers();
+    const existingAuthUser = existingAuthUsers.users.find(u => u.email === normalizedEmail);
+    if (existingAuthUser) {
+      return new Response(
+        JSON.stringify({ error: "User already exists", code: "USER_EXISTS" }),
+        { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
     }
 
     // Get the redirect URL from environment or use default
@@ -134,7 +146,7 @@ serve(async (req) => {
 
     // Send invitation using Supabase Admin API
     const { data: inviteData, error: inviteError } = await supabaseAdmin.auth.admin.inviteUserByEmail(
-      email.toLowerCase(),
+      normalizedEmail,
       {
         redirectTo: redirectUrl,
         data: {
@@ -147,43 +159,67 @@ serve(async (req) => {
 
     if (inviteError) {
       console.error("Invite error:", inviteError);
-      
-      // Handle specific error cases
+
       if (inviteError.message.includes("already been registered")) {
         return new Response(
-          JSON.stringify({ 
-            error: "User already exists",
-            code: "USER_EXISTS"
-          }),
+          JSON.stringify({ error: "User already exists", code: "USER_EXISTS" }),
           { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
-      
+
       if (inviteError.message.includes("already invited")) {
         return new Response(
-          JSON.stringify({ 
-            error: "Invitation already sent to this email",
-            code: "ALREADY_INVITED"
-          }),
+          JSON.stringify({ error: "Invitation already sent to this email", code: "ALREADY_INVITED" }),
           { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
 
       return new Response(
-        JSON.stringify({ 
-          error: inviteError.message || "Failed to send invitation",
-          code: "INVITE_FAILED"
-        }),
+        JSON.stringify({ error: inviteError.message || "Failed to send invitation", code: "INVITE_FAILED" }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Create the profile record so the invited user appears in User Management immediately
+    const invitedAt = new Date();
+    const expiresAt = new Date(invitedAt.getTime() + 24 * 60 * 60 * 1000); // 24 hours
+
+    const { error: profileInsertError } = await supabaseAdmin
+      .from("profiles")
+      .insert({
+        id: inviteData.user?.id,
+        email: normalizedEmail,
+        full_name: null,
+        role: 'viewer',
+        approval_status: 'pending',
+        invited_by: user.id,
+        invitation_token: inviteData.user?.id ?? null,
+        invitation_expires: expiresAt.toISOString(),
+        created_at: invitedAt.toISOString(),
+        updated_at: invitedAt.toISOString(),
+      });
+
+    if (profileInsertError) {
+      console.error("Profile insert error:", profileInsertError);
+      // The invitation was sent but profile creation failed. We still report success
+      // but log the error. The user can be invited again or the profile can be created manually.
+      return new Response(
+        JSON.stringify({
+          success: true,
+          message: "Invitation sent, but profile record creation failed. Please contact support.",
+          userId: inviteData.user?.id,
+          warning: profileInsertError.message,
+        }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
     // Success
     return new Response(
-      JSON.stringify({ 
+      JSON.stringify({
         success: true,
         message: "Invitation sent successfully",
-        userId: inviteData.user?.id
+        userId: inviteData.user?.id,
       }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
